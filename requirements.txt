@@ -1,0 +1,7 @@
+mediapipe
+flask
+emotiefflib
+fastapi
+uvicorn
+aiofiles
+websockets
