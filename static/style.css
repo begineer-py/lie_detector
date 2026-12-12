@@ -1,0 +1,46 @@
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  padding: 24px 16px;
+  min-height: 100vh;
+  background-color: #0f172a;
+  display: flex;
+  align-items: center;
+  flex-direction: column;
+  gap: 16px;
+  color: #f0f0f0;
+}
+h1 {
+  margin: 0;
+  font-size: 1.5rem;
+}
+video {
+  width: 100%;
+  max-width: 480px;
+  border-radius: 12px;
+  background: #000;
+  transform: scaleX(-1);
+}
+#emotion {
+  margin: 0;
+  font-size: 1.15rem;
+  color: #a09dff; /* 綠色字比較顯眼 */
+  text-align: center;
+}
+
+#probs {
+  width: 100%;
+  max-width: 480px;
+  margin: 0;
+  padding: 16px;
+  background-color: #1e1e1e;
+  border-radius: 12px;
+  font-size: 0.9rem;
+  line-height: 1.5;
+  white-space: pre-wrap; /* 保留排版同時避免手機橫向捲軸 */
+}
+#probs:empty {
+  display: none;
+}
