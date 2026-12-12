@@ -1,29 +1,31 @@
-import atexit
-import re
-import threading
-from flask import Flask, json, jsonify, render_template, request
+import asyncio
+from fastapi import FastAPI, WebSocket
+from fastapi.websockets import WebSocketDisconnect
 import caller
+import atexit
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
 
-app = Flask(__name__)
+app: FastAPI = FastAPI(title="情緒監控")
+model_lock = asyncio.Lock()
 
-lock = threading.Lock()
+app.mount("/static", StaticFiles(directory="static"), name="static")
 atexit.register(caller.pp.close)
 
 
-@app.route("/")
-def index():
-    return render_template("index.html")
+@app.websocket("/ws/analyze")
+async def websocket_endpoint(websocket: WebSocket):
+    await websocket.accept()
+    try:
+        while True:
+            data = await websocket.receive_bytes()
+            async with model_lock:
+                res = await asyncio.to_thread(caller.pp.analyze, data)
+            await websocket.send_json({"found": res is not None, "result": res})
+    except WebSocketDisconnect:
+        print("連線正常斷開")
 
 
-@app.route("/analyze", methods=["POST"])
-def analyze():
-    if "frame" not in request.files:
-        return jsonify({"error": "沒有frame"}), 400
-    img_bytes = request.files["frame"].read()
-    with lock:
-        res = caller.pp.analyze(img_bytes)
-    if res is None:
-        return jsonify({"found": False, "result": None})
-    return jsonify({"found": True, "result": res})
-if __name__ == "__main__":
-    app.run(host="0.0.0.0", port=5000, debug=True, use_reloader=False)
+@app.get("/")
+async def index():
+    return FileResponse("templates/index.html")
