@@ -6,4 +6,4 @@ fa.get_model_path_onnx = lambda name: str(model_dir / f"{name}.onnx")
 fa.get_model_path_torch = lambda name: str(model_dir / f"{name}.pt")
 from emotiefflib.facial_analysis import EmotiEffLibRecognizer
 
-fer = EmotiEffLibRecognizer(engine="onnx", model_name="enet_b0_8_best_vgaf")
+fer = EmotiEffLibRecognizer(engine="onnx", model_name="enet_b0_8_va_mtl")

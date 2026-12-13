@@ -15,7 +15,7 @@ class FaceEmotionPipeline:
         options = FaceDetectorOptions(
             base_options=BaseOptions(model_asset_path=detector_model),
             running_mode=VisionRunningMode.IMAGE,
-            min_detection_confidence=0.5,
+            min_detection_confidence=0.3,
         )
         self.detector = FaceDetector.create_from_options(options)
         self.fer = fer  # 直接拿 loader.py 已經載好的模型
@@ -35,7 +35,9 @@ class FaceEmotionPipeline:
         if not result.detections:
             return None
 
-        bbox = result.detections[0].bounding_box
+        # 取最大的人臉，避免背景路人搶走 detections[0]
+        detections = sorted(result.detections, key=lambda d: d.bounding_box.width * d.bounding_box.height)
+        bbox = detections[-1].bounding_box
         # [:, :, :3] 順便防呆：萬一你讀到透明背景 PNG (RGBA 4通道) 不會炸掉
         img_rgb = mp_image.numpy_view()[:, :, :3]
         h, w, _ = img_rgb.shape
@@ -56,14 +58,18 @@ class FaceEmotionPipeline:
 
         # logits=False 會直接幫你算好 softmax 機率
         emotions, scores = self.fer.predict_emotions(face_rgb, logits=False)
+        row = scores[0]
+        # enet_b0_8_va_mtl 的輸出是 8 個情緒 + valence + arousal，前 8 個才是情緒
         probs = {
             self.fer.idx_to_emotion_class[i]: round(float(score), 4)
-            for i, score in enumerate(scores[0])
+            for i, score in enumerate(row[: len(self.fer.idx_to_emotion_class)])
         }
 
         return {
             "emotion": emotions[0],
             "probabilities": probs,
+            "valence": round(float(row[-2]), 4),
+            "arousal": round(float(row[-1]), 4),
         }
 
     def close(self) -> None:

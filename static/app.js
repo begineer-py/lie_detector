@@ -1,8 +1,15 @@
 const video = document.getElementById("video");
 const canvas = document.getElementById("canvas");
-const emotionH2 = document.getElementById("emotion");
-const probsPre = document.getElementById("probs");
 const ctx = canvas.getContext("2d");
+const statusEl = document.getElementById("status");
+const scoreEl = document.getElementById("score");
+const verdictEl = document.getElementById("verdict");
+const meterFill = document.getElementById("meterFill");
+const faceWarning = document.getElementById("faceWarning");
+const probsPre = document.getElementById("probs");
+const calibrateBtn = document.getElementById("calibrate");
+const probeBtn = document.getElementById("probe");
+const resetBtn = document.getElementById("reset");
 
 const EMOTION_ZH = {
   Anger: "生氣",
@@ -15,96 +22,129 @@ const EMOTION_ZH = {
   Surprise: "驚訝",
 };
 
+const VERDICT_CLASS = { 誠實: "honest", 可疑: "shaky", 心虛: "lying", 無法判定: "unknown" };
+
+const live = {
+  phase: "idle",
+  found: false,
+  score: null,
+  verdict: null,
+  progress: 0,
+};
+
 let ws = null;
 
-// 1. 初始化 WebSocket 連線
+function send(obj) {
+  if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(obj));
+}
+
 function initWebSocket() {
   const protocol = location.protocol === "https:" ? "wss:" : "ws:";
   ws = new WebSocket(`${protocol}//${location.host}/ws/analyze`);
 
   ws.onopen = () => {
-    console.log("WebSocket 已連線！");
-    // 連線成功且鏡頭已經就緒，就發送第一幀啟動水管
+    statusEl.textContent = "連線完成";
     sendNextFrame();
   };
 
-  // 2. 接收後端算完的結果（★ 關鍵乒乓機制）
   ws.onmessage = (event) => {
     const data = JSON.parse(event.data);
-
-    if (data.found && data.result) {
-      const { emotion, probabilities } = data.result;
-      const sorted = Object.entries(probabilities).sort((a, b) => b[1] - a[1]);
-      const mainLabel = EMOTION_ZH[emotion] || emotion;
-      const mainScore = probabilities[emotion] ?? sorted[0][1];
-
-      emotionH2.textContent = `目前情緒：${mainLabel} (${(mainScore * 100).toFixed(1)}%)`;
-      probsPre.textContent = sorted
-        .map(([key, score]) => {
-          const label = EMOTION_ZH[key] || key;
-          const pct = (score * 100).toFixed(1).padStart(5, " ");
-          const bar = "█".repeat(Math.round(score * 10));
-          return `${label}：${pct}%  ${bar}`;
-        })
-        .join("\n");
-    } else {
-      emotionH2.textContent = "未偵測到人臉";
-    }
-
-    // ★ 收到結果後，才抓取並送出下一幀！
-    // 稍微延遲 30ms 避免榨乾 CPU，想極致低延遲也可以直接呼叫
-    setTimeout(sendNextFrame, 30);
+    live.found = data.found ?? false;
+    live.phase = data.phase ?? live.phase;
+    live.score = data.score ?? null;
+    live.verdict = data.verdict ?? null;
+    live.progress = data.progress ?? 0;
+    render(data);
+    setTimeout(sendNextFrame, live.phase === "idle" ? 120 : 30);
   };
 
   ws.onclose = () => {
-    console.log("WebSocket 已斷開，3 秒後嘗試重連...");
+    statusEl.textContent = "斷線，3 秒後重連…";
     setTimeout(initWebSocket, 3000);
-  };
-
-  ws.onerror = (err) => {
-    console.error("WS 錯誤:", err);
   };
 }
 
-// 3. 抓取畫面並用裸 binary 直接丟進水管
+function render(data) {
+  const { phase, found, score, verdict, progress } = live;
+
+  faceWarning.hidden = found;
+
+  calibrateBtn.disabled = phase === "calibrating" || phase === "probing";
+  probeBtn.disabled = !(phase === "ready" || phase === "probing");
+  probeBtn.textContent = phase === "probing" ? "測謊中…" : "2. 測謊";
+
+  if (phase === "idle") statusEl.textContent = found ? "按「校準」，請對方保持面無表情" : "把臉放進畫面";
+  else if (phase === "calibrating") statusEl.textContent = `校準中 ${Math.round(progress * 100)}%：保持面無表情`;
+  else if (phase === "ready") statusEl.textContent = "校準完成，開始提問後按「測謊」";
+  else if (phase === "probing") statusEl.textContent = "測謊中：請他回答問題";
+  else if (phase === "verdict") statusEl.textContent = "判定完成";
+
+  const shown = score === null ? "--" : Math.round(score);
+  scoreEl.textContent = shown;
+  meterFill.style.width = `${score ?? 0}%`;
+  meterFill.className = score === null ? "" : VERDICT_CLASS[verdictText(score)];
+
+  verdictEl.textContent = verdict ?? (phase === "probing" ? "分析中" : "待機");
+  verdictEl.className = verdict ? VERDICT_CLASS[verdict] : "";
+
+  const result = data.result;
+  if (result && result.probabilities) {
+    const sorted = Object.entries(result.probabilities).sort((a, b) => b[1] - a[1]);
+    probsPre.textContent = sorted
+      .slice(0, 4)
+      .map(([key, s]) => `${EMOTION_ZH[key] || key} ${(s * 100).toFixed(0)}%`)
+      .join("  ");
+  } else {
+    probsPre.textContent = "";
+  }
+}
+
+function verdictText(score) {
+  if (score === null) return null;
+  if (score >= 65) return "心虛";
+  if (score >= 45) return "可疑";
+  return "誠實";
+}
+
+let inFlight = false;
+
 function sendNextFrame() {
-  if (!ws || ws.readyState !== WebSocket.OPEN) return;
-  if (video.videoWidth === 0) return; // 鏡頭還沒吐畫面出來
+  if (!ws || ws.readyState !== WebSocket.OPEN || inFlight) return;
+  if (video.videoWidth === 0) return;
 
+  inFlight = true;
   ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
-
   canvas.toBlob(
     (blob) => {
-      // 不用 FormData，直接把 blob 丟進去！
-      if (blob && ws.readyState === WebSocket.OPEN) {
-        ws.send(blob);
-      }
+      inFlight = false;
+      if (blob && ws.readyState === WebSocket.OPEN) ws.send(blob);
     },
     "image/jpeg",
     0.8
   );
 }
 
-// 4. 啟動攝影機
-async function StartCamera() {
+calibrateBtn.addEventListener("click", () => send({ action: "calibrate" }));
+probeBtn.addEventListener("click", () => send({ action: "probe" }));
+resetBtn.addEventListener("click", () => send({ action: "reset" }));
+
+async function startCamera() {
   try {
     const stream = await navigator.mediaDevices.getUserMedia({
       video: { width: 480 },
       audio: false,
     });
     video.srcObject = stream;
-    emotionH2.textContent = "攝影機啟動中，等待連線...";
-
+    statusEl.textContent = "攝影機啟動中…";
     video.onloadedmetadata = () => {
       canvas.width = video.videoWidth;
       canvas.height = video.videoHeight;
-      // 鏡頭準備好了，建立 WebSocket 連線
       initWebSocket();
     };
   } catch (err) {
-    console.log("failed to open camera", err);
-    emotionH2.textContent = "請允許攝影機權限！";
+    console.error("failed to open camera", err);
+    statusEl.textContent = "請允許攝影機權限";
   }
 }
 
-StartCamera();
+startCamera();

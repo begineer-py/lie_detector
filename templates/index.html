@@ -1,19 +1,38 @@
 <!doctype html>
 <html lang="zh-Hant">
   <head>
-    <meta
-      name="viewpoint"
-      content="width=device-width, initial-scale=1.0"
-      charset="UTF-8"
-    />
-    <title>情緒分析</title>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>測謊道具</title>
+    <link rel="stylesheet" href="/static/style.css" />
   </head>
   <body>
-    <h1>情緒及時分析</h1>
-    <link rel="stylesheet" href="/static/style.css" />
-    <video id="video" autoplay playsinline muted></video>
-    <canvas id="canvas" hidden></canvas>
-    <h2 id="emotion">request for camera privilege</h2>
+    <header>
+      <h1>測謊道具</h1>
+      <p id="status">要求攝影機權限中…</p>
+    </header>
+
+    <div class="stage">
+      <video id="video" autoplay playsinline muted></video>
+      <canvas id="canvas" hidden></canvas>
+      <div id="faceWarning" hidden>看不到臉</div>
+    </div>
+
+    <section class="meter">
+      <div class="meterTrack"><div id="meterFill"></div></div>
+      <div class="meterScale">
+        <span>誠實</span><span>可疑</span><span>心虛</span>
+      </div>
+      <div id="score">--</div>
+      <div id="verdict">待機</div>
+    </section>
+
+    <section class="controls">
+      <button id="calibrate" type="button">1. 校準</button>
+      <button id="probe" type="button" disabled>2. 測謊</button>
+      <button id="reset" type="button" class="ghost">換人</button>
+    </section>
+
     <pre id="probs"></pre>
     <script src="/static/app.js"></script>
   </body>
