@@ -6,3 +6,5 @@ __pycache__/
 *.tflite
 face.png
 result.json
+.agents
+AGENTS.md
