@@ -9,3 +9,6 @@ result.json
 .agents
 AGENTS.md
 .envrc
+data/
+params.json
+params.prev.json

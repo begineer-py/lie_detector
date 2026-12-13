@@ -10,6 +10,10 @@ const probsPre = document.getElementById("probs");
 const calibrateBtn = document.getElementById("calibrate");
 const probeBtn = document.getElementById("probe");
 const resetBtn = document.getElementById("reset");
+const labeling = document.getElementById("labeling");
+const collectBox = document.getElementById("collect");
+const subjectInput = document.getElementById("subject");
+const countsEl = document.getElementById("counts");
 
 const EMOTION_ZH = {
   Anger: "生氣",
@@ -24,12 +28,18 @@ const EMOTION_ZH = {
 
 const VERDICT_CLASS = { 誠實: "honest", 可疑: "shaky", 心虛: "lying", 無法判定: "unknown" };
 
+// 每一帧都要做一次推論，frame 送太快只是排隊。10fps 對 5 秒窗（50 帧）已經夠，
+// 雲端 0.1 CPU 的機器也吃不下更多。
+const FRAME_INTERVAL_MS = { idle: 120, calibrating: 100, probing: 100, verdict: 120 };
+
 const live = {
   phase: "idle",
   found: false,
   score: null,
   verdict: null,
   progress: 0,
+  pending: false,
+  thresholds: { suspicious: 60, lying: 75 },
 };
 
 let ws = null;
@@ -44,6 +54,8 @@ function initWebSocket() {
 
   ws.onopen = () => {
     statusEl.textContent = "連線完成";
+    send({ action: "mode", collect: collectBox.checked });
+    send({ action: "subject", name: subjectInput.value });
     sendNextFrame();
   };
 
@@ -54,8 +66,12 @@ function initWebSocket() {
     live.score = data.score ?? null;
     live.verdict = data.verdict ?? null;
     live.progress = data.progress ?? 0;
+    live.pending = data.pending_label ?? false;
+    live.thresholds = data.thresholds ?? live.thresholds;
     render(data);
-    setTimeout(sendNextFrame, live.phase === "idle" ? 120 : 30);
+    // 判定完就不用再算了，等使用者按下一個動作再恢復
+    if (live.phase === "verdict") return;
+    setTimeout(sendNextFrame, FRAME_INTERVAL_MS[live.phase] ?? 120);
   };
 
   ws.onclose = () => {
@@ -65,26 +81,39 @@ function initWebSocket() {
 }
 
 function render(data) {
-  const { phase, found, score, verdict, progress } = live;
+  const { phase, found, score, verdict, progress, pending } = live;
 
   faceWarning.hidden = found;
+  labeling.hidden = !pending;
 
-  calibrateBtn.disabled = phase === "calibrating" || phase === "probing";
-  probeBtn.disabled = !(phase === "ready" || phase === "probing");
+  const busy = phase === "calibrating" || phase === "probing" || pending;
+  calibrateBtn.disabled = busy;
+  probeBtn.disabled = !(phase === "ready" || phase === "probing") || pending;
   probeBtn.textContent = phase === "probing" ? "測謊中…" : "2. 測謊";
 
-  if (phase === "idle") statusEl.textContent = found ? "按「校準」，請對方保持面無表情" : "把臉放進畫面";
-  else if (phase === "calibrating") statusEl.textContent = `校準中 ${Math.round(progress * 100)}%：保持面無表情`;
+  if (data.counts) {
+    const { calm = 0, excited = 0, lie = 0 } = data.counts;
+    countsEl.textContent = `已收 平靜${calm} 激動${excited} 說謊${lie}`;
+  }
+  if (data.subject && document.activeElement !== subjectInput) {
+    subjectInput.value = data.subject;
+  }
+
+  const left = data.remaining == null ? null : data.remaining.toFixed(1);
+  if (pending) statusEl.textContent = "盲測中：按下方標記，之後才公布分數";
+  else if (phase === "idle") statusEl.textContent = found ? "按「校準」，請對方保持面無表情" : "把臉放進畫面";
+  else if (phase === "calibrating") statusEl.textContent = `校準中 ${left}s：保持面無表情`;
   else if (phase === "ready") statusEl.textContent = "校準完成，開始提問後按「測謊」";
-  else if (phase === "probing") statusEl.textContent = "測謊中：請他回答問題";
+  else if (phase === "probing") statusEl.textContent = `測謊中 ${left}s：請他回答問題`;
   else if (phase === "verdict") statusEl.textContent = "判定完成";
 
-  const shown = score === null ? "--" : Math.round(score);
-  scoreEl.textContent = shown;
-  meterFill.style.width = `${score ?? 0}%`;
+  scoreEl.textContent = score === null ? "--" : Math.round(score);
+  // 分數公式下限就是 50（誠實），所以 50..100 才是有效範圍，指針不能照 0..100 畫
+  const pct = score === null ? 0 : Math.min(100, Math.max(0, (score - 50) * 2));
+  meterFill.style.width = `${pct}%`;
   meterFill.className = score === null ? "" : VERDICT_CLASS[verdictText(score)];
 
-  verdictEl.textContent = verdict ?? (phase === "probing" ? "分析中" : "待機");
+  verdictEl.textContent = verdict ?? (phase === "probing" ? "分析中" : pending ? "待標記" : "待機");
   verdictEl.className = verdict ? VERDICT_CLASS[verdict] : "";
 
   const result = data.result;
@@ -101,8 +130,9 @@ function render(data) {
 
 function verdictText(score) {
   if (score === null) return null;
-  if (score >= 65) return "心虛";
-  if (score >= 45) return "可疑";
+  const { suspicious, lying } = live.thresholds;
+  if (score >= lying) return "心虛";
+  if (score >= suspicious) return "可疑";
   return "誠實";
 }
 
@@ -124,9 +154,24 @@ function sendNextFrame() {
   );
 }
 
-calibrateBtn.addEventListener("click", () => send({ action: "calibrate" }));
-probeBtn.addEventListener("click", () => send({ action: "probe" }));
-resetBtn.addEventListener("click", () => send({ action: "reset" }));
+function resume(action) {
+  send(action);
+  sendNextFrame(); // verdict 之後帧圈是停的，按任何控制鍵都要重新啟動
+}
+
+calibrateBtn.addEventListener("click", () => resume({ action: "calibrate" }));
+probeBtn.addEventListener("click", () => resume({ action: "probe" }));
+resetBtn.addEventListener("click", () => resume({ action: "reset" }));
+
+labeling.addEventListener("click", (event) => {
+  const button = event.target.closest("button[data-label]");
+  if (!button) return;
+  const label = button.dataset.label;
+  send({ action: "label", label: label === "skip" ? null : label });
+});
+
+collectBox.addEventListener("change", () => send({ action: "mode", collect: collectBox.checked }));
+subjectInput.addEventListener("change", () => send({ action: "subject", name: subjectInput.value }));
 
 async function startCamera() {
   try {

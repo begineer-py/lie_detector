@@ -27,10 +27,26 @@
       <div id="verdict">待機</div>
     </section>
 
+    <section class="labeling" id="labeling" hidden>
+      <p>這一輪是？</p>
+      <div class="labelRow">
+        <button type="button" data-label="calm">誠實平靜</button>
+        <button type="button" data-label="excited">誠實激動</button>
+        <button type="button" data-label="lie">說謊</button>
+        <button type="button" data-label="skip" class="ghost">不記錄</button>
+      </div>
+    </section>
+
     <section class="controls">
       <button id="calibrate" type="button">1. 校準</button>
       <button id="probe" type="button" disabled>2. 測謊</button>
       <button id="reset" type="button" class="ghost">換人</button>
+    </section>
+
+    <section class="record">
+      <label><input type="checkbox" id="collect" /> 收集模式</label>
+      <label>受測者 <input id="subject" value="A" maxlength="12" size="3" /></label>
+      <span id="counts"></span>
     </section>
 
     <pre id="probs"></pre>

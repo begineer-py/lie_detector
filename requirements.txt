@@ -1,5 +1,4 @@
 mediapipe
-flask
 emotiefflib
 fastapi
 uvicorn

@@ -86,11 +86,17 @@ video {
   background: #ff5d73;
 }
 
+/* 指針畫的是 (score-50)*2，對應區間：誠實 0-20%、可疑 20-50%、心虛 50-100% */
 .meterScale {
-  display: flex;
-  justify-content: space-between;
+  display: grid;
+  grid-template-columns: 20% 30% 50%;
   font-size: 0.7rem;
   color: #6c7d9e;
+  text-align: center;
+}
+
+.meterScale span:first-child {
+  text-align: left;
 }
 
 #score {
@@ -161,4 +167,81 @@ button.ghost {
   color: #5c6b8a;
   text-align: center;
   min-height: 1em;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+.labeling {
+  width: 100%;
+  max-width: 480px;
+  padding: 14px;
+  border-radius: 14px;
+  background: #1a2338;
+  border: 1px solid #33415f;
+}
+
+.labeling p {
+  margin: 0 0 10px;
+  font-size: 0.9rem;
+  color: #a9b8d6;
+  text-align: center;
+}
+
+.labelRow {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+}
+
+.labelRow button {
+  padding: 14px 4px;
+  font-size: 0.9rem;
+  background: #3a4a72;
+  color: #e8ecf8;
+}
+
+.labelRow button[data-label="calm"] {
+  background: #2f7a5c;
+}
+.labelRow button[data-label="excited"] {
+  background: #8a6b28;
+}
+.labelRow button[data-label="lie"] {
+  background: #8a3040;
+}
+.labelRow button.ghost {
+  background: transparent;
+  border: 1px solid #33415f;
+  color: #8ea3c9;
+}
+
+.record {
+  width: 100%;
+  max-width: 480px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  font-size: 0.8rem;
+  color: #7f8fae;
+}
+
+.record input[type="checkbox"] {
+  vertical-align: middle;
+}
+
+.record input#subject {
+  padding: 4px 6px;
+  border-radius: 6px;
+  border: 1px solid #33415f;
+  background: #131a29;
+  color: #e8ecf8;
+  text-align: center;
+}
+
+#counts {
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
 }
