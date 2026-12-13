@@ -5,7 +5,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "ding \"pi agent完成\""
+            "command": "zsh -ic 'ding \"pi agent完成\"'"
           }
         ]
       }
